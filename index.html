@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting System for Electronics: IDP demo</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2433; --muted: #5d6677; --line: #dfe3ea;
+    --accent: #2f5bd3; --accent-soft: #e8eefc;
+    --ok: #1e7a46; --ok-soft: #e4f4ea; --bad: #b42318; --bad-soft: #fdeceb;
+    --warn: #9a5b00; --warn-soft: #fff3dc; --unk: #8a93a3; --unk-soft: #f0f2f5;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: 18px 28px 10px; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 28px 0; }
+  .preset { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 12px; cursor: pointer; font: inherit; font-size: 14px; color: var(--ink); }
+  .preset[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .story { margin: 10px 28px 0; color: var(--muted); max-width: 1100px; }
+  main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; padding: 14px 28px 40px; align-items: start; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  h2 { margin: 0 0 10px; font-size: 16px; }
+  h3 { margin: 16px 0 6px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .symptoms { display: flex; gap: 6px 14px; flex-wrap: wrap; }
+  .symptoms label { display: inline-flex; gap: 6px; align-items: center; }
+  .tablewrap { overflow-x: auto; }
+  table.grid { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  .grid th, .grid td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: center; white-space: nowrap; }
+  .grid th:first-child, .grid td:first-child { text-align: left; color: var(--muted); font-weight: 500; position: sticky; left: 0; background: var(--panel); }
+  .grid thead th { color: var(--muted); font-weight: 600; }
+  .grid select { font: inherit; font-size: 12px; width: 92px; }
+  .grid td { padding: 4px 3px; }
+  .pw { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; cursor: pointer; font: inherit; font-size: 12.5px; min-width: 44px; }
+  .pw.on { background: var(--ok-soft); color: var(--ok); border-color: #b8dfc7; }
+  .pw.off { background: var(--unk-soft); color: var(--muted); }
+  .row-actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  button.main { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.main:disabled { opacity: 0.6; cursor: progress; }
+  button.small { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .verdict { border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  .verdict > b { font-size: 17px; display: block; }
+  .verdict.ok { background: var(--ok-soft); color: var(--ok); }
+  .verdict.bad { background: var(--bad-soft); color: var(--bad); }
+  .verdict.wait, .verdict.stale { background: var(--unk-soft); color: var(--muted); }
+  .verdict .why { color: var(--ink); margin-top: 6px; }
+  .rulegroup { margin-top: 10px; }
+  .rulegroup > div.gtitle { font-size: 13px; font-weight: 600; color: var(--muted); margin: 8px 0 4px; }
+  details.rule { border: 1px solid var(--line); border-radius: 8px; margin: 4px 0; background: var(--panel); }
+  details.rule summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 74px 30px 1fr; gap: 8px; padding: 6px 10px; align-items: baseline; }
+  details.rule summary::-webkit-details-marker { display: none; }
+  details.rule pre { margin: 0; padding: 8px 12px 10px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; color: #33405a; background: #f8f9fb; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+  .chip { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 1px 8px; text-align: center; }
+  .chip.ok { background: var(--ok-soft); color: var(--ok); }
+  .chip.bad { background: var(--bad-soft); color: var(--bad); }
+  .chip.core { background: var(--warn-soft); color: var(--warn); }
+  .chip.unk { background: var(--unk-soft); color: var(--unk); }
+  details.rule.bad { border-color: #f1b8b3; }
+  details.rule.core { border-color: #f0d199; }
+  .rid { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .cell { display: inline-block; min-width: 26px; border-radius: 5px; padding: 1px 4px; font-weight: 600; font-size: 12.5px; }
+  .cell.t { background: var(--bad-soft); color: var(--bad); }
+  .cell.f { background: var(--ok-soft); color: var(--ok); }
+  .cell.u { background: var(--unk-soft); color: var(--unk); }
+  .cell.yes { background: var(--ok-soft); color: var(--ok); }
+  .cell.no { background: var(--bad-soft); color: var(--bad); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin: 6px 0; }
+  .tags span { display: inline-block; background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 1px 8px; margin: 2px 4px 2px 0; font-size: 13px; }
+  details.raw summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 12px; }
+  details.raw pre { font: 12px/1.45 var(--mono); white-space: pre-wrap; background: #f8f9fb; border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; }
+  .err { color: var(--bad); white-space: pre-wrap; font-family: var(--mono); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Troubleshooting System for Electronics</h1>
+  <p>Pick or edit a troubleshooting session. The IDP reasoner checks it against all 38 rules, explains what is impossible, and derives what must be true.</p>
+</header>
+<div class="presets" id="presets" role="group" aria-label="Example scenarios"></div>
+<p class="story" id="story"></p>
+
+<main>
+  <section class="panel" aria-labelledby="sc-h">
+    <h2 id="sc-h">Scenario: one session on <span id="devname"></span></h2>
+    <h3>Reported issue: symptoms (observed at t0)</h3>
+    <div class="symptoms" id="symptoms"></div>
+    <h3>Timeline</h3>
+    <div class="tablewrap"><table class="grid" id="timeline"></table></div>
+    <div class="row-actions">
+      <button class="main" id="checkBtn">Check with IDP</button>
+      <button class="small" id="addStep">+ time step</button>
+      <button class="small" id="delStep">− time step</button>
+      <span class="hint" id="status"></span>
+    </div>
+
+    <div id="derived" hidden>
+      <h3>What the rules force to be true</h3>
+      <p class="hint">Facts that hold in <em>every</em> model of the rules and this scenario (IDP's exact propagation). Nothing here was entered by hand.</p>
+      <div class="tags" id="suspects"></div>
+      <div class="tablewrap"><table class="grid" id="derivedGrid"></table></div>
+      <div class="legend">
+        <span><span class="cell t">faulty</span> certainly faulty</span>
+        <span><span class="cell f">ok</span> certainly not faulty</span>
+        <span><span class="cell yes">✓</span> certainly true</span>
+        <span><span class="cell no">✗</span> certainly false</span>
+        <span><span class="cell u">?</span> not determined</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="res-h">
+    <h2 id="res-h">What IDP concludes</h2>
+    <div class="verdict wait" id="verdict"><b>Not checked yet</b></div>
+    <div id="rules"></div>
+    <details class="raw"><summary>Show the IDP structure that was checked</summary><pre id="raw"></pre></details>
+  </section>
+</main>
+
+<script>window.DEMO_STATIC = true;</script>
+<script>
+const S = { meta: null, sc: null, result: null, presetId: null, dirty: false };
+const $ = (id) => document.getElementById(id);
+const L = (x) => (S.meta.knowledge.labels[x] || x);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const isTest = (a) => S.meta.knowledge.facts.IsDiagnosticTest.includes(a);
+
+// Static version (GitHub Pages): no server, results computed in advance with IDP.
+const STATIC = !!window.DEMO_STATIC;
+const keyOf = (sc) => JSON.stringify([[...sc.symptoms].sort(), sc.timeline.map(s => [
+  s.power === "on" ? 1 : 0, s.overheating ? 1 : 0, s.ff ? 1 : 0, s.warranty ? 1 : 0,
+  s.action || "", s.failed ? 1 : 0, s.recommend || "", s.observation || ""])]);
+
+// The static data is encrypted (AES-GCM, key from the password with PBKDF2-SHA256).
+async function decrypt(enc, password) {
+  const b64 = (x) => Uint8Array.from(atob(x), c => c.charCodeAt(0));
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(enc.salt), iterations: enc.iterations, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(enc.iv) }, key, b64(enc.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+async function unlock() {
+  const enc = await (await fetch("data.enc.json")).json();
+  const saved = sessionStorage.getItem("demo-pw");
+  if (saved) { try { return await decrypt(enc, saved); } catch (e) { sessionStorage.removeItem("demo-pw"); } }
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;background:#f6f7f9;display:flex;align-items:center;justify-content:center;z-index:10";
+  box.innerHTML = `<form style="background:#fff;border:1px solid #d9dee5;border-radius:10px;padding:28px 32px;width:340px;font:15px system-ui,sans-serif">
+    <h2 style="margin:0 0 6px;font-size:18px">Troubleshooting System for Electronics</h2>
+    <p style="margin:0 0 16px;color:#555">ISAR project demo. Enter the password.</p>
+    <input type="password" autocomplete="current-password" style="width:100%;box-sizing:border-box;padding:8px;font-size:15px" aria-label="Password" autofocus>
+    <button style="margin-top:12px;padding:8px 16px;font-size:15px">Open</button>
+    <p class="msg" style="color:#a8201a;margin:10px 0 0;min-height:1.2em"></p></form>`;
+  document.body.appendChild(box);
+  return new Promise((resolve) => {
+    box.querySelector("form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const pw = box.querySelector("input").value;
+      try {
+        const d = await decrypt(enc, pw);
+        sessionStorage.setItem("demo-pw", pw); box.remove(); resolve(d);
+      } catch (e) { box.querySelector(".msg").textContent = "Wrong password."; }
+    };
+  });
+}
+
+async function init() {
+  if (STATIC) { const d = await unlock(); S.meta = d.meta; S.results = d.results; }
+  else S.meta = await (await fetch("/api/meta")).json();
+  $("devname").textContent = S.meta.knowledge.device;
+  const box = $("presets");
+  for (const p of S.meta.presets) {
+    const b = document.createElement("button");
+    b.className = "preset"; b.textContent = p.title; b.dataset.id = p.id;
+    b.onclick = () => loadPreset(p.id);
+    box.appendChild(b);
+  }
+  $("checkBtn").onclick = check;
+  $("addStep").onclick = () => { const tl = S.sc.timeline; const last = clone(tl[tl.length - 1]);
+    Object.assign(last, { action: "", failed: false, recommend: "", observation: "" });
+    if (tl.length < 12) { tl.push(last); changed(); } };
+  $("delStep").onclick = () => { if (S.sc.timeline.length > 1) { S.sc.timeline.pop(); changed(); } };
+  renderRules();
+  loadPreset(S.meta.presets[0].id);
+}
+
+function loadPreset(id) {
+  const p = S.meta.presets.find(x => x.id === id);
+  S.presetId = id; S.sc = { symptoms: clone(p.symptoms), timeline: clone(p.timeline) };
+  document.querySelectorAll(".preset").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === id)));
+  $("story").textContent = p.story;
+  renderScenario(); check();
+}
+
+function changed() {
+  S.dirty = true; renderScenario();
+  if (S.result) {
+    $("verdict").className = "verdict stale";
+    $("verdict").innerHTML = "<b>Scenario changed</b><div class='why'>Press “Check with IDP” to reason about the new version.</div>";
+  }
+}
+
+function renderScenario() {
+  const kb = S.meta.knowledge, tl = S.sc.timeline;
+  $("symptoms").innerHTML = kb.types.Symptom.map(y =>
+    `<label><input type="checkbox" data-y="${y}" ${S.sc.symptoms.includes(y) ? "checked" : ""}> ${esc(L(y))}</label>`).join("");
+  $("symptoms").querySelectorAll("input").forEach(i => i.onchange = () => {
+    const y = i.dataset.y; S.sc.symptoms = i.checked ? [...S.sc.symptoms, y] : S.sc.symptoms.filter(v => v !== y); changed(); });
+
+  const opts = (list, sel) => `<option value="">—</option>` + list.map(a => `<option value="${a}" ${a === sel ? "selected" : ""}>${esc(L(a))}</option>`).join("");
+  const head = `<thead><tr><th></th>${tl.map((_, t) => `<th>t${t}</th>`).join("")}</tr></thead>`;
+  const row = (label, f) => `<tr><td>${label}</td>${tl.map((s, t) => `<td>${f(s, t)}</td>`).join("")}</tr>`;
+  const cb = (k) => (s, t) => `<input type="checkbox" aria-label="${k} at t${t}" data-t="${t}" data-k="${k}" ${s[k] ? "checked" : ""}>`;
+  $("timeline").innerHTML = head + "<tbody>" +
+    row("Power", (s, t) => `<button class="pw ${s.power}" data-t="${t}" data-k="power">${s.power === "on" ? "On" : "Off"}</button>`) +
+    row("Overheating", cb("overheating")) +
+    row("Fully functional", cb("ff")) +
+    row("Under warranty", cb("warranty")) +
+    row("Action performed", (s, t) => `<select data-t="${t}" data-k="action" aria-label="action at t${t}">${opts(kb.types.Action, s.action)}</select>`) +
+    row("Test failed", (s, t) => isTest(s.action) ? cb("failed")(s, t) : `<span class="hint">·</span>`) +
+    row("Recommendation", (s, t) => `<select data-t="${t}" data-k="recommend" aria-label="recommendation at t${t}">${opts(kb.types.Action, s.recommend)}</select>`) +
+    row("Confirmed observation", (s, t) => `<select data-t="${t}" data-k="observation" aria-label="observation at t${t}">${opts(kb.types.Observation, s.observation)}</select>`) +
+    "</tbody>";
+  $("timeline").querySelectorAll("[data-k]").forEach(el => {
+    const t = +el.dataset.t, k = el.dataset.k, step = S.sc.timeline[t];
+    if (el.tagName === "BUTTON") el.onclick = () => { step.power = step.power === "on" ? "off" : "on"; changed(); };
+    else if (el.type === "checkbox") el.onchange = () => { step[k] = el.checked; changed(); };
+    else el.onchange = () => { step[k] = el.value; if (k === "action" && !isTest(el.value)) step.failed = false; changed(); };
+  });
+}
+
+function ruleStatus(id) {
+  const r = S.result;
+  if (!r || r.consistent === null || r.consistent === undefined) return ["unk", "–"];
+  if (r.rules[id] === false) return ["bad", "✗ broken"];
+  if ((r.core || []).includes(id)) return ["core", "◆ conflict"];
+  return ["ok", "✓ holds"];
+}
+
+function renderRules() {
+  const groups = {};
+  for (const r of S.meta.rules) (groups[r.group] = groups[r.group] || []).push(r);
+  const order = S.result ? (r) => ({bad: 0, core: 1, ok: 2, unk: 2}[ruleStatus(r.id)[0]]) : () => 0;
+  $("rules").innerHTML = Object.entries(groups).map(([g, rules]) => {
+    const items = [...rules].sort((a, b) => order(a) - order(b) || a.id - b.id).map(r => {
+      const [cls, txt] = ruleStatus(r.id);
+      return `<details class="rule ${cls}"><summary><span class="chip ${cls}">${txt}</span><span class="rid">${r.id}</span><span>${esc(r.text)}</span></summary><pre>${esc(r.code)}</pre></details>`;
+    }).join("");
+    return `<div class="rulegroup"><div class="gtitle">${esc(g)}${g === "Given constraints" ? "" : " · added by us"}</div>${items}</div>`;
+  }).join("");
+}
+
+async function check() {
+  const btn = $("checkBtn"); btn.disabled = true;
+  const t0 = Date.now();
+  $("verdict").className = "verdict wait"; $("verdict").innerHTML = "<b>IDP is reasoning…</b>";
+  const tick = setInterval(() => $("status").textContent = `running IDP… ${((Date.now() - t0) / 1000).toFixed(0)} s`, 500);
+  try {
+    let r;
+    if (STATIC) {
+      r = S.results[keyOf(S.sc)];
+      if (!r) {
+        S.result = null; renderRules(); $("derived").hidden = true;
+        $("verdict").className = "verdict stale";
+        $("verdict").innerHTML = "<b>Not computed in advance</b><div class='why'>This online version has IDP results for the example sessions and for every single change to them (one action, test result, recommendation, power state, flag or symptom). Undo your last change, or run the demo locally to check any session.</div>";
+        $("status").textContent = "";
+        return;
+      }
+      $("status").textContent = `IDP result computed in advance (took ${r.seconds} s)`;
+    } else {
+      const res = await fetch("/api/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(S.sc) });
+      r = await res.json();
+      if (!res.ok || r.error) throw new Error(r.error || res.statusText);
+      $("status").textContent = `IDP answered in ${r.seconds} s`;
+    }
+    S.result = r; S.dirty = false;
+    renderResult();
+  } catch (e) {
+    S.result = null;
+    $("verdict").className = "verdict bad"; $("verdict").innerHTML = `<b>Could not run IDP</b><div class="err">${esc(e.message)}</div>`;
+    $("status").textContent = "";
+  } finally { clearInterval(tick); btn.disabled = false; }
+}
+
+function renderResult() {
+  const r = S.result, v = $("verdict");
+  const byId = Object.fromEntries(S.meta.rules.map(x => [x.id, x]));
+  if (r.errors && r.errors.length) {
+    v.className = "verdict bad"; v.innerHTML = `<b>IDP reported an error</b><div class="err">${esc(r.errors.join("\n"))}</div>`;
+  } else if (r.consistent) {
+    v.className = "verdict ok";
+    v.innerHTML = `<b>✓ Consistent: all 38 rules can hold together</b><div class="why">IDP found a model of the rules that matches this session. Below the timeline: what every such model agrees on.</div>`;
+  } else {
+    const broken = Object.entries(r.rules).filter(([, ok]) => !ok).map(([k]) => +k);
+    let why;
+    if (broken.length) why = `The scenario breaks ${broken.length === 1 ? "rule" : "rules"} ${broken.join(", ")}:<ul>${broken.map(i => `<li>${esc(byId[i].text)}</li>`).join("")}</ul>`;
+    else why = `No rule fails on its own, but these rules together exclude the scenario (a minimal conflicting set):<ul>${(r.core || []).map(i => `<li><b>${i}</b> ${esc(byId[i].text)}</li>`).join("")}</ul>`;
+    v.className = "verdict bad"; v.innerHTML = `<b>✗ Impossible: no model satisfies all rules</b><div class="why">${why}</div>`;
+  }
+  $("raw").textContent = r.structure || "";
+  renderRules(); renderDerived();
+}
+
+function renderDerived() {
+  const r = S.result, box = $("derived");
+  if (!r || !r.consistent) { box.hidden = true; return; }
+  box.hidden = false;
+  const kb = S.meta.knowledge, T = S.sc.timeline.length, dev = kb.device;
+  const has = (list, tup) => (list || []).some(x => x.length === tup.length && x.every((v, i) => v === tup[i]));
+  const ct = r.certain_true, cf = r.certain_false;
+  const sus = (ct.Suspected || []).map(x => x[1]);
+  $("suspects").innerHTML = "Suspected components: " + (sus.length ? sus.map(c => `<span>${esc(L(c))}</span>`).join("") : "<em>none</em>");
+
+  const head = `<thead><tr><th></th>${Array.from({length: T}, (_, t) => `<th>t${t}</th>`).join("")}</tr></thead>`;
+  const line = (label, f) => `<tr><td>${label}</td>${Array.from({length: T}, (_, t) => `<td>${f(t)}</td>`).join("")}</tr>`;
+  const tri = (pred, tup, yes = "✓", no = "✗", cy = "yes", cn = "no") =>
+    has(ct[pred], tup) ? `<span class="cell ${cy}">${yes}</span>` : has(cf[pred], tup) ? `<span class="cell ${cn}">${no}</span>` : `<span class="cell u">?</span>`;
+  let html = head + "<tbody>";
+  html += `<tr><td colspan="${T + 1}"><b>Faulty?</b></td></tr>`;
+  for (const c of kb.types.Component) html += line(L(c), t => tri("Faulty", [c, t], "faulty", "ok", "t", "f"));
+  html += `<tr><td colspan="${T + 1}"><b>Can the laptop…</b></td></tr>`;
+  for (const f of kb.types.Function) html += line(L(f), t => tri("CanPerform", [dev, f, t]));
+  html += `<tr><td colspan="${T + 1}"><b>Authorized (actions that open the case)</b></td></tr>`;
+  for (const a of kb.facts.OpensDevice) html += line(L(a), t => tri("AuthorizedAction", [a, dev, t]));
+  html += "</tbody>";
+  $("derivedGrid").innerHTML = html;
+}
+
+init().catch(e => { $("verdict").className = "verdict bad"; $("verdict").innerHTML = `<b>Could not load the demo</b><div class="err">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>
